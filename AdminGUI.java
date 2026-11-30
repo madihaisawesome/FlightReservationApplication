@@ -1,8 +1,10 @@
 import javax.swing.*;
+import javax.swing.event.ListSelectionListener;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
@@ -14,6 +16,8 @@ public class AdminGUI extends JFrame {
     private final FlightController flightController;
     private final DefaultTableModel tableModel;
     private final JTable flightTable;
+    private ListSelectionListener selectionListener;
+    private boolean suppressSelectionLoad = false;
 
     private final JTextField flightNumberField = new JTextField(10);
     private final JTextField airlineField = new JTextField(10);
@@ -26,6 +30,7 @@ public class AdminGUI extends JFrame {
     private final JTextField priceField = new JTextField(8);
 
     private String selectedFlightNumber = null;
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("H:mm");
 
     public AdminGUI() {
         this(new FlightController());
@@ -52,11 +57,12 @@ public class AdminGUI extends JFrame {
         };
         flightTable = new JTable(tableModel);
         flightTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        flightTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
+        selectionListener = e -> {
+            if (!e.getValueIsAdjusting() && !suppressSelectionLoad) {
                 loadSelectedIntoForm();
             }
-        });
+        };
+        flightTable.getSelectionModel().addListSelectionListener(selectionListener);
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton addBtn = new JButton("Add Flight");
@@ -128,23 +134,34 @@ public class AdminGUI extends JFrame {
     }
 
     private void refreshTable(List<Flight> flights) {
+        String keepSelected = selectedFlightNumber;
+        suppressSelectionLoad = true;
         tableModel.setRowCount(0);
-        for (Flight f : flights) {
+        int selectRow = -1;
+        for (int i = 0; i < flights.size(); i++) {
+            Flight f = flights.get(i);
             tableModel.addRow(new Object[]{
                     f.getFlightNumber(),
                     f.getAirline(),
                     f.getOrigin(),
                     f.getDestination(),
                     f.getDepartureDate().toString(),
-                    f.getDepartureTime().toString(),
-                    f.getArrivalTime().toString(),
+                    f.getDepartureTime().format(TIME_FMT),
+                    f.getArrivalTime().format(TIME_FMT),
                     f.getCapacity(),
                     f.getBookedSeats(),
                     f.getAvailableSeats(),
                     String.format("%.2f", f.getPrice()),
                     f.getStatus()
             });
+            if (keepSelected != null && keepSelected.equals(f.getFlightNumber())) {
+                selectRow = i;
+            }
         }
+        if (selectRow >= 0) {
+            flightTable.setRowSelectionInterval(selectRow, selectRow);
+        }
+        suppressSelectionLoad = false;
     }
 
     private void loadSelectedIntoForm() {
@@ -180,22 +197,38 @@ public class AdminGUI extends JFrame {
     }
 
     private void updateFlight() {
-        if (selectedFlightNumber == null) {
+        if (selectedFlightNumber == null || selectedFlightNumber.isBlank()) {
             JOptionPane.showMessageDialog(this, "Select a flight in the table first.");
             return;
         }
         Flight existing = flightController.getFlightDetails(selectedFlightNumber);
-        Flight flight = readFormFlight(true);
-        if (existing == null || flight == null) {
+        if (existing == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not find flight " + selectedFlightNumber + " in the database.",
+                    "Update Failed", JOptionPane.ERROR_MESSAGE);
             return;
         }
+        Flight flight = readFormFlight(true);
+        if (flight == null) {
+            return;
+        }
+        // Keep booking state; apply edited fields under the selected flight number
         flight.setBookedSeats(existing.getBookedSeats());
         flight.setStatus(existing.getStatus());
         flight.setFlightNumber(selectedFlightNumber);
-        flightController.updateFlight(flight);
-        JOptionPane.showMessageDialog(this, "Flight updated.");
-        clearForm();
-        refreshTable(flightController.getAllFlights());
+
+        if (flightController.updateFlight(flight)) {
+            JOptionPane.showMessageDialog(this, "Flight " + selectedFlightNumber + " updated.");
+            refreshTable(flightController.getAllFlights());
+            Flight updated = flightController.getFlightDetails(selectedFlightNumber);
+            if (updated != null) {
+                fillFormFromFlight(updated);
+            }
+        } else {
+            JOptionPane.showMessageDialog(this,
+                    "Database did not update the flight. Try Refresh, then select it again.",
+                    "Update Failed", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void removeFlight() {
@@ -230,9 +263,13 @@ public class AdminGUI extends JFrame {
             return;
         }
         flight.openForBooking();
-        flightController.updateFlight(flight);
-        JOptionPane.showMessageDialog(this, "Flight opened for booking.");
-        refreshTable(flightController.getAllFlights());
+        if (flightController.updateFlight(flight)) {
+            JOptionPane.showMessageDialog(this, "Flight opened for booking.");
+            refreshTable(flightController.getAllFlights());
+        } else {
+            JOptionPane.showMessageDialog(this, "Failed to open flight for booking.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private Flight readFormFlight(boolean forUpdate) {
@@ -247,10 +284,11 @@ public class AdminGUI extends JFrame {
                 return null;
             }
             LocalDate date = LocalDate.parse(dateField.getText().trim());
-            LocalTime depart = LocalTime.parse(departField.getText().trim());
-            LocalTime arrive = LocalTime.parse(arriveField.getText().trim());
+            LocalTime depart = parseTime(departField.getText());
+            LocalTime arrive = parseTime(arriveField.getText());
             int capacity = Integer.parseInt(capacityField.getText().trim());
-            double price = Double.parseDouble(priceField.getText().trim());
+            String priceText = priceField.getText().trim().replace("$", "");
+            double price = Double.parseDouble(priceText);
             if (capacity < 0 || price < 0) {
                 JOptionPane.showMessageDialog(this, "Capacity and price must be non-negative.");
                 return null;
@@ -263,16 +301,41 @@ public class AdminGUI extends JFrame {
             return flight;
         } catch (DateTimeParseException | NumberFormatException ex) {
             JOptionPane.showMessageDialog(this,
-                    "Check date (YYYY-MM-DD), times (HH:MM), capacity, and price.",
+                    "Check date (YYYY-MM-DD), times (H:MM or HH:MM), capacity, and price.\n"
+                            + ex.getMessage(),
                     "Invalid Input",
                     JOptionPane.WARNING_MESSAGE);
             return null;
         }
     }
 
+    private LocalTime parseTime(String text) {
+        String value = text.trim();
+        try {
+            return LocalTime.parse(value);
+        } catch (DateTimeParseException ignored) {
+            return LocalTime.parse(value, TIME_FMT);
+        }
+    }
+
+    private void fillFormFromFlight(Flight f) {
+        selectedFlightNumber = f.getFlightNumber();
+        flightNumberField.setText(f.getFlightNumber());
+        airlineField.setText(f.getAirline());
+        originField.setText(f.getOrigin());
+        destinationField.setText(f.getDestination());
+        dateField.setText(f.getDepartureDate().toString());
+        departField.setText(f.getDepartureTime().format(TIME_FMT));
+        arriveField.setText(f.getArrivalTime().format(TIME_FMT));
+        capacityField.setText(String.valueOf(f.getCapacity()));
+        priceField.setText(String.format("%.2f", f.getPrice()));
+    }
+
     private void clearForm() {
         selectedFlightNumber = null;
+        suppressSelectionLoad = true;
         flightTable.clearSelection();
+        suppressSelectionLoad = false;
         flightNumberField.setText("");
         airlineField.setText("");
         originField.setText("");
