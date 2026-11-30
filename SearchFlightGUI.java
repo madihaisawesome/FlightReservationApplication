@@ -97,9 +97,11 @@ public class SearchFlightGUI extends JFrame {
         JButton searchBtn = new JButton("Search");
         JButton viewAllBtn = new JButton("View All");
         JButton detailsBtn = new JButton("View Details");
+        JButton bookBtn = new JButton("Book Selected Flight");
         buttonRow.add(searchBtn);
         buttonRow.add(viewAllBtn);
         buttonRow.add(detailsBtn);
+        buttonRow.add(bookBtn);
 
         gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 4;
         searchPanel.add(buttonRow, gbc);
@@ -120,7 +122,8 @@ public class SearchFlightGUI extends JFrame {
             }
         });
         viewAllBtn.addActionListener(e -> displayResults(flightController.getAllFlights()));
-        detailsBtn.addActionListener(e -> {
+        
+                detailsBtn.addActionListener(e -> {
             int row = resultsTable.getSelectedRow();
             if (row < 0) {
                 JOptionPane.showMessageDialog(this, "Select a flight first.");
@@ -130,6 +133,21 @@ public class SearchFlightGUI extends JFrame {
             Flight flight = flightController.getFlightDetails(number);
             if (flight != null) {
                 displayFlightDetails(flight);
+            }
+        });
+
+        bookBtn.addActionListener(e -> {
+            int row = resultsTable.getSelectedRow();
+            if (row < 0) {
+                JOptionPane.showMessageDialog(this, "Select a flight to book first.");
+                return;
+            }
+            String number = String.valueOf(tableModel.getValueAt(row, 0));
+            Flight flight = flightController.getFlightDetails(number);
+            if (flight != null) {
+                BookingGUI bookingGUI = new BookingGUI(flight);
+                bookingGUI.setVisible(true);
+                dispose(); 
             }
         });
 
