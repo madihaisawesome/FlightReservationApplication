@@ -27,8 +27,8 @@ public class FlightController {
         db.saveFlight(flight);
     }
 
-    public void updateFlight(Flight flight) {
-        db.updateFlight(flight);
+    public boolean updateFlight(Flight flight) {
+        return db.updateFlight(flight);
     }
 
     public List<Flight> viewAllFlightsByAirline(String airline) {
