@@ -76,6 +76,7 @@ public class LoginGUI extends JFrame {
         add(buttonPanel, BorderLayout.SOUTH);
     }
 
+    // register or login
     private void toggleMode() {
         inRegisterMode = !inRegisterMode;
         emailField.setVisible(inRegisterMode);
@@ -87,6 +88,7 @@ public class LoginGUI extends JFrame {
         repaint();
     }
 
+    //validation
     private void handleSubmit() {
         String user = usernameField.getText().trim();
         String pass = new String(passwordField.getPassword());
@@ -119,6 +121,7 @@ public class LoginGUI extends JFrame {
         }
     }
 
+    // route to proper dashboard based on role
     private void routeUser(User user) {
         dispose();
         if (user instanceof Customer) {

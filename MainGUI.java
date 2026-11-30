@@ -28,6 +28,7 @@ public class MainGUI extends JFrame {
         agentBtn.addActionListener(e -> openLogin("Flight Agent"));
         adminBtn.addActionListener(e -> openLogin("System Administrator"));
 
+        // grid placement
         gbc.gridy = 1;
         add(customerBtn, gbc);
         gbc.gridy = 2;
@@ -36,6 +37,7 @@ public class MainGUI extends JFrame {
         add(adminBtn, gbc);
     }
 
+    // login as chosen role; open corresponding login GUI
     private void openLogin(String role) {
         LoginGUI loginGUI = new LoginGUI(role);
         loginGUI.setVisible(true);
