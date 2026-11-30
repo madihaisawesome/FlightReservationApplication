@@ -3,10 +3,12 @@ import java.awt.*;
 
 public class CustomerGUI extends JFrame {
     private final Customer customer;
+    private final ReservationController reservationController;
 
     public CustomerGUI(Customer customer) {
         super("Customer Dashboard - " + customer.getName());
         this.customer = customer;
+        this.reservationController = new ReservationController();
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(500, 400);
@@ -33,7 +35,16 @@ public class CustomerGUI extends JFrame {
         });
 
         historyBtn.addActionListener(e -> {
-            JOptionPane.showMessageDialog(this, "Booking history feature coming soon.");
+            int customerId = Integer.parseInt(customer.getId());
+            List<Reservation> history = reservationController.getCustomerReservations(customerId);
+            
+            if (history == null || history.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "No bookings found.");
+                return;
+            }
+            
+            BookingHistoryGUI historyGUI = new BookingHistoryGUI(history);
+            historyGUI.setVisible(true);
         });
 
         logoutBtn.addActionListener(e -> {
